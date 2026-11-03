@@ -9,10 +9,12 @@ def main(dataset: str="pointmaze-giant-navigate-v0", method: str='dfs', device: 
          maze_weight: float=1.0, dist_weight: float=1.0,
          corner_radius_frac: float=0.30, corner_transition_weight: float=20.0,
          verifier_monitor: bool=False, verifier_monitor_freq: int=1,
+         verifier_segment_substeps: int=0, verifier_segment_min_frac: float=0.25,
          dfs_threshold_base: float=None, dfs_threshold_shape: str='current',
          dfs_trans_threshold: float=None, dfs_local_renoise: int=0,
          adfs: str='', sdfs: str='',
-         use_map_cond: bool=False, map_cond_ckpt: str='', map_cond_use_ema: bool=True, map_cond_guidance: float=0.0):
+         use_map_cond: bool=False, map_cond_ckpt: str='', map_cond_use_ema: bool=True, map_cond_guidance: float=0.0,
+         map_cond_sc_draft: bool=True):
     args = Arguments()
     args.device = device
     args.dataset = dataset
@@ -34,6 +36,8 @@ def main(dataset: str="pointmaze-giant-navigate-v0", method: str='dfs', device: 
     args.corner_transition_weight = corner_transition_weight
     args.verifier_monitor = verifier_monitor
     args.verifier_monitor_freq = verifier_monitor_freq
+    args.verifier_segment_substeps = verifier_segment_substeps
+    args.verifier_segment_min_frac = verifier_segment_min_frac
     args.dfs_threshold_base = dfs_threshold_base
     args.dfs_threshold_shape = dfs_threshold_shape
     args.dfs_trans_threshold = dfs_trans_threshold
@@ -44,6 +48,7 @@ def main(dataset: str="pointmaze-giant-navigate-v0", method: str='dfs', device: 
     args.map_cond_ckpt = map_cond_ckpt
     args.map_cond_use_ema = map_cond_use_ema
     args.map_cond_guidance = map_cond_guidance
+    args.map_cond_sc_draft = map_cond_sc_draft
     args_grid = get_args(args)
 
     import csv, os as _os
@@ -174,6 +179,15 @@ if __name__ == "__main__":
     parser.add_argument('--verifier_monitor_freq',
                         type=int, default=1,
                         help='Print every N DFS verifier checks when --verifier_monitor is set.')
+    parser.add_argument('--verifier_segment_substeps',
+                        type=int, default=0,
+                        help='Also wall-check segments longer than --verifier_segment_min_frac '
+                             'cells between consecutive plan points, with this many interior '
+                             'points, so a plan cannot hop over a wall. 0 (default) = point-wise '
+                             'check only (legacy).')
+    parser.add_argument('--verifier_segment_min_frac',
+                        type=float, default=0.25,
+                        help='Segment length (fraction of maze_unit) above which it is checked.')
     parser.add_argument('--dfs_threshold_base',
                         type=float, default=None,
                         help='Base value for the DFS accept/reject threshold schedule. '
@@ -225,6 +239,10 @@ if __name__ == "__main__":
                         help='Whether to load EMA weights from the mapcond checkpoint.')
     parser.add_argument('--map_cond_guidance', type=float, default=0.0,
                         help='CFG guidance scale w; 0 disables guidance.')
+    parser.add_argument('--map_cond_sc_draft',
+                        type=lambda x: str(x).lower() in ('1', 'true', 'yes', 'y'),
+                        default=True,
+                        help='Self-conditioning checkpoints: feed the previous x0 as the draft.')
     
     cli_args = parser.parse_args()
 
@@ -245,6 +263,8 @@ if __name__ == "__main__":
          corner_transition_weight=cli_args.corner_transition_weight,
          verifier_monitor=cli_args.verifier_monitor,
          verifier_monitor_freq=cli_args.verifier_monitor_freq,
+         verifier_segment_substeps=cli_args.verifier_segment_substeps,
+         verifier_segment_min_frac=cli_args.verifier_segment_min_frac,
          dfs_threshold_base=cli_args.dfs_threshold_base,
          dfs_threshold_shape=cli_args.dfs_threshold_shape,
          dfs_trans_threshold=cli_args.dfs_trans_threshold,
@@ -254,4 +274,5 @@ if __name__ == "__main__":
          use_map_cond=cli_args.use_map_cond,
          map_cond_ckpt=cli_args.map_cond_ckpt,
          map_cond_use_ema=cli_args.map_cond_use_ema,
-         map_cond_guidance=cli_args.map_cond_guidance)
+         map_cond_guidance=cli_args.map_cond_guidance,
+         map_cond_sc_draft=cli_args.map_cond_sc_draft)

@@ -85,6 +85,8 @@ class Arguments:
     corner_transition_weight: float = field(default=20.0)  # hard penalty for diagonal free-cell corner cuts
     verifier_monitor: bool = field(default=False)    # print DFS verifier cost decomposition
     verifier_monitor_freq: int = field(default=1)    # print every N DFS verifier checks
+    verifier_segment_substeps: int = field(default=0)   # >0: also wall-check long segments (jumps) with this many interior points
+    verifier_segment_min_frac: float = field(default=0.25)  # segments longer than this * maze_unit count as jumps
 
     # Adaptive-backtracking DFS (--method adfs). Deliberately ONE field: all
     # knobs live in search.methods.adaptive_dfs.AdaptiveDFSConfig and are set

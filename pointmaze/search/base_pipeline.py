@@ -59,6 +59,7 @@ class BasePipe:
                 use_ema=getattr(self.args, 'map_cond_use_ema', True),
                 horizon=self.args.sampling_horizon,
                 guidance_scale=getattr(self.args, 'map_cond_guidance', 0.0),
+                sc_draft=getattr(self.args, 'map_cond_sc_draft', True),
             )
             diffusion = mc_diffusion
             self._mapcond_normalizer = mc_normalizer

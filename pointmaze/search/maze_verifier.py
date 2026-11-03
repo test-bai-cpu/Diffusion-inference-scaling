@@ -49,6 +49,45 @@ def batched_inside_wall_loss_non_adjacent(positions, wall_boxes, wall_adjacency)
     return loss
 
 
+def batched_segment_wall_loss(positions, wall_boxes, wall_adjacency, min_len, n_sub):
+    """
+    Wall loss along long segments between consecutive plan points.
+
+    batched_inside_wall_loss_non_adjacent only looks at the points themselves,
+    so a plan that jumps ~1 cell between two consecutive points can hop over a
+    1-cell wall with both points at most a little inside it. The DiTs do this
+    at patch-token boundaries (one 4-step token ends on one side of the wall,
+    the next starts on the other side), and the rollout then gets stuck at the
+    wall.
+
+    Each segment longer than min_len gets n_sub evenly spaced interior points;
+    their wall losses are summed and scaled by (segment length / (n_sub + 1))
+    / (the plan's median step), i.e. by how many ordinary steps each interior
+    point stands for. A jump through a wall then costs about what walking
+    through it at the plan's normal spacing would. Segments of normal length
+    contribute nothing, so plans without jumps score exactly as before.
+
+    Returns (batch, T): the cost of segment k -> k+1 is put on timestep k+1.
+    """
+    B, T, _ = positions.shape
+    out = torch.zeros((B, T), dtype=positions.dtype, device=positions.device)
+    if T < 2 or n_sub <= 0:
+        return out
+    d = positions[:, 1:] - positions[:, :-1]                     # (B, T-1, 2)
+    seg_len = d.norm(dim=-1)
+    ref = seg_len.detach().median(dim=1, keepdim=True).values.clamp_min(1e-3)
+    b, k = torch.nonzero(seg_len.detach() > min_len, as_tuple=True)
+    if b.numel() == 0:
+        return out
+    frac = torch.arange(1, n_sub + 1, device=positions.device,
+                        dtype=positions.dtype) / (n_sub + 1)
+    sub = positions[b, k].unsqueeze(1) + frac.view(1, -1, 1) * d[b, k].unsqueeze(1)
+    sub_loss = batched_inside_wall_loss_non_adjacent(sub, wall_boxes, wall_adjacency)
+    weight = seg_len[b, k] / ((n_sub + 1) * ref[b, 0])
+    out[b, k + 1] = sub_loss.sum(dim=1) * weight
+    return out
+
+
 def get_forbidden_corner_points(env, device):
     """
     Return world-space corner points for diagonal wall pairs:
@@ -221,6 +260,10 @@ class MazeVerifier():
         self.offset_x = None
         self.offset_y = None
         self.monitor = bool(getattr(args, "verifier_monitor", False))
+        # 0 = point-wise wall check only (legacy); >0 = also check long
+        # segments with this many interior points (batched_segment_wall_loss)
+        self.segment_substeps = int(getattr(args, "verifier_segment_substeps", 0))
+        self.segment_min_frac = float(getattr(args, "verifier_segment_min_frac", 0.25))
         self.last_stats = {}
 
     def update_env(self, env):
@@ -253,6 +296,12 @@ class MazeVerifier():
         x = x[..., 2:4] # only use the x, y coordinates
 
         wall_loss = batched_inside_wall_loss_non_adjacent(x, self.wall_boxes, self.adjacency)
+        segment_wall_loss = None
+        if self.segment_substeps > 0:
+            segment_wall_loss = batched_segment_wall_loss(
+                x, self.wall_boxes, self.adjacency,
+                self.segment_min_frac * self.maze_unit, self.segment_substeps)
+            wall_loss = wall_loss + segment_wall_loss
         cell_transition_loss = batched_diagonal_transition_loss(
             x, self.maze_grid, self.maze_unit, self.offset_x, self.offset_y
         )
@@ -291,6 +340,10 @@ class MazeVerifier():
             "corner_transition_weight": float(self.corner_transition_weight),
             "violation_mask": violation_mask,
         }
+        if segment_wall_loss is not None:
+            seg_cost = segment_wall_loss.detach().sum(dim=1)
+            self.last_stats["segment_wall_cost_mean"] = float(seg_cost.mean().cpu())
+            self.last_stats["segment_wall_cost_max"] = float(seg_cost.max().cpu())
 
         if return_logp:
             return log_probs.sum(dim=tuple(range(1, log_probs.ndim)))
