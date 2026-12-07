@@ -167,3 +167,6 @@ outputs/
 results_*.txt
 # personal notes (server login etc.), keep local only
 README-EXP.md
+
+# generated figures and plotting scripts, kept local
+figures/

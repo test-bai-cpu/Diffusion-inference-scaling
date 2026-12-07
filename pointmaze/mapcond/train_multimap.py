@@ -320,6 +320,7 @@ def save_ckpt(path, step, model, ema_model, dataset, args):
             "cfg_dropout": args.cfg_dropout,
             "global_film": bool(args.global_film),
             "map_blind": bool(args.map_blind),
+            "seed": args.seed,   # training seed (torch/numpy); checkpoints before 2026-12-07 lack it, all used 0
             "backbone": args.backbone,
             "dit_hidden": args.dit_hidden,
             "dit_heads": args.dit_heads,

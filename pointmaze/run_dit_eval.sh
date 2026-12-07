@@ -19,11 +19,15 @@ cd "$(dirname "$0")"
 # its score on these same 60 mazes and then reporting on them would be selecting
 # on the test set.
 #
-# usage: run_dit_eval.sh [step] [guidance] [draft]
+# usage: run_dit_eval.sh [step] [guidance] [draft] [model]
 #   step      checkpoint step, default 1000000
 #   guidance  CFG scale (--map_cond_guidance), default 2
 #   draft     true|false: feed the model its own previous x0 estimate as the
 #             self-conditioning draft at inference (--map_cond_sc_draft), default true
+#   model     which joint-DiT run: logs/mapcond-mazev1-seed2-dit-joint-<model>.
+#             sc-draft (default) = sc2, run tag dit-joint-sc-{draft,nodraft}-...
+#             sc-own = ablation C (run_train_dit_joint_sc_own.sh),
+#                      run tag dit-joint-sc-own-{draft,nodraft}-...
 #
 # Output: results_dfs_pointmaze-giant-newvar-navigate-v0_<run_tag>.txt, one line
 # per maze, APPENDED -- rename or delete it before re-running the same tag, or
@@ -33,7 +37,8 @@ cd "$(dirname "$0")"
 step="${1:-1000000}"
 guidance="${2:-2}"
 draft="${3:-true}"
-ckpt="logs/mapcond-mazev1-seed2-dit-joint-sc-draft/variants_train_giant/state_${step}.pt"
+model="${4:-sc-draft}"
+ckpt="logs/mapcond-mazev1-seed2-dit-joint-${model}/variants_train_giant/state_${step}.pt"
 
 if [ ! -f "${ckpt}" ]; then
   echo "checkpoint not found: ${ckpt}" >&2
@@ -47,7 +52,11 @@ case "${draft}" in
 esac
 
 method="dfs"
-run_tag="dit-joint-sc-${draft_tag}-s${step}-w${guidance}"
+if [ "${model}" = "sc-draft" ]; then
+  run_tag="dit-joint-sc-${draft_tag}-s${step}-w${guidance}"   # sc2: historical tags
+else
+  run_tag="dit-joint-${model}-${draft_tag}-s${step}-w${guidance}"
+fi
 log_dir="logs/run_outputs"
 mkdir -p "${log_dir}"
 

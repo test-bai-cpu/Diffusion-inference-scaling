@@ -1,2 +1,5 @@
 __pycache__/
 *.py[cod]
+
+# local handoff bundle (42G), never commit
+handoff_2026-11-11/
