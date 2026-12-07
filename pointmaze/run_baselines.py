@@ -15,7 +15,7 @@ files (results_*.txt, results_detailed*.csv) use the identical format/
 naming convention as run.py's, so the new rows drop straight into the same
 tables.
 
-Usage (mirrors run_origin_best_config.sh's scope: OOD giant-newvar variants,
+Usage (scope of the old run_origin_best_config.sh, removed 2026-12-07: OOD giant-newvar variants,
 levels 3-4, tasks 1-5, num_samples=40):
 
     python run_baselines.py --method bfs-greedy --dataset pointmaze-giant-newvar-navigate-v0 \\
@@ -43,9 +43,9 @@ PIPE_CLASSES = {
 # Same column list run.py uses for results_detailed*.csv, so appended rows
 # match the existing header exactly. 'success', 'collision_rate',
 # 'cornercut_rate', 'deadend_frac', 'stalled_prog', 'final_gap' are DFS
-# backtracking failure-mode attributions specific to adaptive_dfs/
-# staged_dfs -- not applicable here, left blank like any other method that
-# doesn't emit them.
+# backtracking failure-mode attributions from the removed adfs/sdfs search
+# methods (archived 2026-12-07) -- not applicable here, left blank like any
+# other method that doesn't emit them.
 METRIC_COLS = ['total_reward', 'success', 'collision_rate', 'cornercut_rate',
                'deadend_frac', 'stalled_prog', 'final_gap', 'steps', 'compute']
 

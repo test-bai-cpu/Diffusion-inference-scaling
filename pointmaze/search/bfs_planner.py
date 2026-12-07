@@ -11,8 +11,8 @@ top of it (bfs-cspace), so both can be rolled out through the exact same
 real-env execution path as the diffusion+search method for an apples-to-
 apples comparison.
 
-Does NOT modify anything under search/methods/{dfs,bfs,tfg,adaptive_dfs,
-staged_dfs,base_guidance}.py, search/base_pipeline.py, search/configs.py,
+Does NOT modify anything under search/methods/{dfs,bfs,tfg,
+base_guidance}.py, search/base_pipeline.py, search/configs.py,
 search/maze_verifier.py, search/distance_field*.py, run.py, or
 search/script_utils.py -- those are the main method's code and are untouched
 by this file or by search/methods/bfs_baseline_pipes.py.
@@ -39,7 +39,7 @@ def bfs_backtrack_cells(maze_map: np.ndarray, start_ij, goal_ij, connectivity: i
     search/distance_field.py:compute_distance_field -- 4 means N/S/E/W only,
     no diagonal edges, matching --dist_connectivity 4, the value the main
     method's DistanceFieldVerifier actually runs with (confirmed in
-    run_guidance.sh / run_origin_best_config.sh and the saved args.json of
+    run_guidance.sh and the saved args.json of
     the main method's own completed runs).
 
     Returns a list of (i, j) cells from start to goal inclusive, or None if

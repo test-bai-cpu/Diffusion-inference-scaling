@@ -147,7 +147,8 @@ class DistanceFieldVerifier:
         # harmless for this verifier (it clamps to per-step INCREASES, so the
         # offset largely cancels and episode ranking is preserved) but it must
         # not be read as an absolute distance. Consumers that need real cell
-        # counts -- e.g. adaptive_dfs's route/local classifier -- read this.
+        # counts read this (its only consumer, the adfs route/local
+        # classifier, was removed 2026-12-07).
         self._D_raw_tensor = (
             torch.tensor(D, dtype=torch.float32, device=self.device)
             .unsqueeze(0).unsqueeze(0)              # (1, 1, H, W), may hold inf

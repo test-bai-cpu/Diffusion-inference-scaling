@@ -20,8 +20,8 @@ Mechanism
 ---------
 Per map, a penetration-depth field (0 on free cells; inside walls, BFS distance
 in cells to the nearest free cell) is bilinearly sampled at each predicted
-waypoint, reusing the same normalized-xy -> grid_sample-uv affine as the
-local-feature track (local_features.norm_xy_to_uv_affine). Differentiable
+waypoint, reusing the same normalized-xy -> grid_sample-uv affine as the map-token
+DiT (mapcond.coords.norm_xy_to_uv_affine). Differentiable
 w.r.t. the trajectory and naturally batched over per-sample maps, which matters
 because every item in a training batch comes from a different map.
 
@@ -93,7 +93,7 @@ def wall_depth_field(grid, upsample=8, maze_unit=4.0):
 
     The normalized-xy -> uv affine is resolution independent (it maps world
     extent to [-1,1] regardless of how many texels cover it), so callers keep
-    using local_features.norm_xy_to_uv_affine with the COARSE canvas size.
+    using mapcond.coords.norm_xy_to_uv_affine with the COARSE canvas size.
     """
     g = np.asarray(grid) > 0.5
     if upsample > 1:

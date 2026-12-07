@@ -17,6 +17,14 @@ cd "$(dirname "$0")"
 # compares directly with logs/mapcond-mazev1-seed2-dit-joint at the same step.
 # ~3.5 it/s on the RTX 3060 (joint without self-cond ~4.8).
 #
+# The first run (sc1, deleted) built the lagged draft input from x_t's own
+# noise, which leaks x0, and its drafts broke sampling. Fixed in
+# MapConditionalGaussianDiffusion._self_cond_recon (fresh noise). This script
+# writes to -sc2 (the reference run, trained on the server); the local copy of
+# that run is logs/mapcond-mazev1-seed2-dit-joint-sc-draft, which
+# run_dit_eval.sh evaluates. Sanity check for a new run: the x0 loss with a
+# draft made from x_{t+16} ~ q(.|x_t) must not be worse than with no draft.
+#
 # usage: run_train_dit_joint_sc.sh [n_train_steps]
 
 steps="${1:-1000000}"
@@ -28,7 +36,7 @@ python -m mapcond.train_multimap \
   --dit_patch_size 4 --dit_mlp_ratio 4.0 \
   --pool_size 4 --cfg_dropout 0.1 \
   --n_train_steps "${steps}" \
-  --savepath logs/mapcond-mazev1-seed2-dit-joint-sc/variants_train_giant \
+  --savepath logs/mapcond-mazev1-seed2-dit-joint-sc2/variants_train_giant \
   --device cuda \
   --variant_dir /home/yufei/research/diffusion/ogbench/data_gen_scripts/newdata_mazev1_seed2 \
   --variant_json_dir ../maze_update/maze_variants_seed2

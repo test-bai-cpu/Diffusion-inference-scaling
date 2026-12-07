@@ -12,7 +12,6 @@ def main(dataset: str="pointmaze-giant-navigate-v0", method: str='dfs', device: 
          verifier_segment_substeps: int=0, verifier_segment_min_frac: float=0.25,
          dfs_threshold_base: float=None, dfs_threshold_shape: str='current',
          dfs_trans_threshold: float=None, dfs_local_renoise: int=0,
-         adfs: str='', sdfs: str='',
          use_map_cond: bool=False, map_cond_ckpt: str='', map_cond_use_ema: bool=True, map_cond_guidance: float=0.0,
          map_cond_sc_draft: bool=True):
     args = Arguments()
@@ -42,8 +41,6 @@ def main(dataset: str="pointmaze-giant-navigate-v0", method: str='dfs', device: 
     args.dfs_threshold_shape = dfs_threshold_shape
     args.dfs_trans_threshold = dfs_trans_threshold
     args.dfs_local_renoise = dfs_local_renoise
-    args.adfs = adfs
-    args.sdfs = sdfs
     args.use_map_cond = use_map_cond
     args.map_cond_ckpt = map_cond_ckpt
     args.map_cond_use_ema = map_cond_use_ema
@@ -69,7 +66,7 @@ def main(dataset: str="pointmaze-giant-navigate-v0", method: str='dfs', device: 
         # ---- detailed per-task metrics CSV (success separated from failure modes) ----
         # Opt-in via --write_detailed_csv (default off): nothing in the current
         # pipeline reads this file back in, it's purely a forensic artifact for
-        # later per-episode analysis (e.g. the sdfs door-bias investigation).
+        # later per-episode analysis (e.g. door-bias analyses).
         if write_detailed_csv:
             detailed_file = f'results_detailed{_tag}.csv'
             write_header = not _os.path.exists(detailed_file)
@@ -105,7 +102,7 @@ if __name__ == "__main__":
     parser.add_argument('--method', 
                         type=str, 
                         default='bon', 
-                        choices=['sdfs', 'adfs', 'dfs', 'bon', 'bfs-resampling', 'bfs-pruning'],
+                        choices=['dfs', 'bon', 'bfs-resampling', 'bfs-pruning'],
                         help='Search method to use')
     parser.add_argument('--device',
                         type=str,
@@ -209,24 +206,6 @@ if __name__ == "__main__":
                         help='On rejection, re-noise only violating timesteps dilated by this '
                              'many positions instead of the whole trajectory. 0 (default) = '
                              'legacy whole-trajectory re-noise.')
-    parser.add_argument('--adfs',
-                        type=str, default='',
-                        help='Config for --method adfs (adaptive-backtracking DFS), as a single '
-                             'comma-separated key=value string, e.g. '
-                             '"route_depth=full,local_max_depth=4,nfe_budget=320,verbose=true". '
-                             'Valid keys are the fields of '
-                             'search.methods.adaptive_dfs.AdaptiveDFSConfig; an unknown key is '
-                             'a hard error rather than a silent no-op. Ignored by other methods.')
-    parser.add_argument('--sdfs',
-                        type=str, default='',
-                        help='Config for --method sdfs (staged-acceptance DFS), as a single '
-                             'comma-separated key=value string, e.g. '
-                             '"route_depth=12,local_max_depth=8,nfe_budget=480,verbose=true". '
-                             'Valid keys are the fields of '
-                             'search.methods.staged_dfs.StagedDFSConfig; an unknown key is '
-                             'a hard error rather than a silent no-op. Ignored by other methods. '
-                             'Note route_segment_count does NOT exist here (deleted, not '
-                             'retuned) -- passing it is an error, by design.')
     parser.add_argument('--use_map_cond',
                         action='store_true', default=False,
                         help='Use a map-conditional diffusion checkpoint from mapcond.train_multimap.')
@@ -269,8 +248,6 @@ if __name__ == "__main__":
          dfs_threshold_shape=cli_args.dfs_threshold_shape,
          dfs_trans_threshold=cli_args.dfs_trans_threshold,
          dfs_local_renoise=cli_args.dfs_local_renoise,
-         adfs=cli_args.adfs,
-         sdfs=cli_args.sdfs,
          use_map_cond=cli_args.use_map_cond,
          map_cond_ckpt=cli_args.map_cond_ckpt,
          map_cond_use_ema=cli_args.map_cond_use_ema,

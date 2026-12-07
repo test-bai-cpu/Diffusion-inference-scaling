@@ -68,8 +68,8 @@ def load_mapcond_diffusion(ckpt_path, device="cpu", use_ema=True, horizon=None,
 
     Returns (diffusion, normalizer, config). `diffusion.model` is one of the
     mapcond backbone classes (MapConditionalTemporalUnet / GlobalFiLMTemporalUnet
-    / *LocalMapConditionalTemporalUnet / MapConditionalDiT1D, selected from the
-    checkpoint's config); call bind_env_map(diffusion.model, env, ...)
+    / MapConditionalDiT1D / JointMapDiT1D, selected from the checkpoint's
+    config); call bind_env_map(diffusion.model, env, ...)
     before rolling out each task. `horizon` overrides the sampling horizon
     (the repo sets diffusion.horizon = sampling_horizon at inference).
     sc_draft: for self-conditioning checkpoints, feed the model its previous
@@ -85,7 +85,12 @@ def load_mapcond_diffusion(ckpt_path, device="cpu", use_ema=True, horizon=None,
     pool_size = cfg.get("pool_size", inferred_pool)
     cfg_dropout = cfg.get("cfg_dropout", 0.0)
 
-    local_k = int(cfg.get("local_channels", 0))
+    if int(cfg.get("local_channels", 0)) > 0:
+        raise ValueError(
+            f"{ckpt_path} is a feature-grid / local-FiLM checkpoint "
+            f"(local_channels={cfg['local_channels']}, BFS distance-to-goal as a "
+            "model input). That model family was removed on 2026-12-07; the "
+            "code is archived in ~/archive/pointmaze_feature_film_code_2026-12-07.tar.gz.")
     if cfg.get("backbone", "unet") == "dit":
         sc_extra = {"self_cond": True} if cfg.get("self_cond", False) else {}
         if cfg.get("dit_joint", False):
@@ -109,14 +114,6 @@ def load_mapcond_diffusion(ckpt_path, device="cpu", use_ema=True, horizon=None,
         if cfg.get("global_film", False):
             from mapcond.global_film_models import GlobalFiLMTemporalUnet
             model_cls, extra = GlobalFiLMTemporalUnet, {}
-        elif local_k > 0:
-            if cfg.get("local_film", False):
-                from mapcond.film_models import FiLMLocalMapConditionalTemporalUnet
-                model_cls = FiLMLocalMapConditionalTemporalUnet
-            else:
-                from mapcond.models import LocalMapConditionalTemporalUnet
-                model_cls = LocalMapConditionalTemporalUnet
-            extra = {"local_channels": local_k}
         else:
             model_cls, extra = MapConditionalTemporalUnet, {}
         model = model_cls(
@@ -205,28 +202,5 @@ def bind_env_map(unet, env, canvas_hw=None, pad_anchor="corner"):
             # fall back to the training default canvas (giant defines 12x16)
             canvas_hw = MG.canvas_size(MG.all_grids())
     grid = env_to_canvas_grid(env, canvas_hw, pad_anchor=pad_anchor)
-    local_k = int(getattr(unet, "local_channels", 0))
-    if local_k >= 2:
-        # Build the per-timestep channel stack on the TRUE grid: occupancy +
-        # BFS distance to this task's goal. The distance field is computed on
-        # the actual (possibly OOD) variant topology, so the correct detour is
-        # delivered to the model as input even if the learned prior never saw
-        # such a route.
-        from mapcond import local_features as LF
-        goal_ij = None
-        goal_xy = None
-        ti = getattr(env, "cur_task_info", None)
-        if ti is not None and "goal_xy" in ti:
-            gx, gy = float(ti["goal_xy"][0]), float(ti["goal_xy"][1])
-            goal_xy = (round(gx, 2), round(gy, 2))
-            goal_ij = LF.world_xy_to_cell(gx, gy)
-        else:
-            print("[mapcond] WARNING: env.cur_task_info missing; binding "
-                  "all-ones distance channel (goal unknown)")
-        stack = LF.build_local_stack(grid, goal_ij)
-        unet.bind_maze(stack)
-        print(f"[mapcond] bound local stack {stack.shape} "
-              f"(goal_xy = {goal_xy} -> goal cell = {goal_ij})")
-        return stack
     unet.bind_maze(grid)
     return grid

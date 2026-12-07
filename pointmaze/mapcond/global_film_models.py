@@ -16,8 +16,7 @@ this noise level", because both facts arrive as one number.
 
 This module keeps the two signals structurally separate from the start and
 lets the global embedding modulate every residual block via FiLM instead,
-mirroring the local per-position FiLM in film_models.py but for a per-batch
-(not per-position) signal:
+with a per-batch (not per-position) signal:
 
     t     = time_mlp(time)                              # pure time, no map
     h     = film_emb(emb) + film_time(t)                  # map ⊕ time, shared hidden
@@ -25,8 +24,8 @@ mirroring the local per-position FiLM in film_models.py but for a per-batch
     out   = (conv1(x) + block.time_mlp(t)) * (1+gamma) + beta
 
 gamma/beta are the SAME for every horizon position within an episode --
-`emb` carries no positional information, unlike the local track, so this is
-an honest difference from film_models.py, not an oversight. What FiLM buys
+`emb` carries no positional information, so the modulation cannot vary along
+the horizon. What FiLM buys
 here over addition is purely the scale/veto operation, plus the ability to
 learn map- and time-dependent gating as two separate signals instead of one
 pre-summed vector.
@@ -42,10 +41,8 @@ Not a subclass of MapConditionalTemporalUnet: existing L0/L1/L2 checkpoints
 (all built on the additive t = time_mlp(time) + map_mlp(emb) mechanism) load
 into their own classes unchanged; nothing about this file touches them. This
 is a new, parallel tier so "global map: FiLM vs addition" stays a clean
-single-variable ablation against MapConditionalTemporalUnet. Composing this
-with the local track (film_models.py) is a deliberate follow-up, not implied
-here -- train_multimap.py currently rejects --global_film together with
---local_channels > 0.
+single-variable ablation against MapConditionalTemporalUnet. (The old
+per-position local-feature / local-FiLM tier was removed 2026-12-07.)
 """
 
 import einops
@@ -71,8 +68,7 @@ class GlobalFiLMBlockWrap(nn.Module):
         return out + residual(x)
 
     film_emb / film_time: Linear(emb_dim / time_dim -> hidden), per-batch --
-    no Conv1d needed since neither input has a horizon axis (contrast
-    film_models.FiLMBlockWrap, whose local track does).
+    no Conv1d needed since neither input has a horizon axis.
     film_out: Linear(hidden -> 2*out_channels), weight AND bias zero-init.
     emb=None skips the modulation entirely (map-blind).
     """

@@ -64,19 +64,11 @@ def cycle(dl):
 
 
 def build(args, dataset):
-    if args.map_blind:
-        assert args.local_channels == 0, \
-            "--map_blind is incompatible with --local_channels"
-    if args.local_film:
-        assert args.local_channels > 0, \
-            "--local_film requires --local_channels > 0"
     if args.backbone == "dit":
-        assert not args.global_film and args.local_channels == 0 \
-            and not args.local_film, \
-            "--backbone dit only implements the Global-FiLM-equivalent tier " \
-            "so far (adaLN-Zero IS global FiLM, built into MapConditionalDiT1D " \
-            "-- see mapcond/dit_models.py); --global_film/--local_channels/" \
-            "--local_film are U-Net-only for now"
+        assert not args.global_film, \
+            "--backbone dit already is the Global-FiLM-equivalent tier " \
+            "(adaLN-Zero IS global FiLM, built into MapConditionalDiT1D -- see " \
+            "mapcond/dit_models.py); --global_film is U-Net-only"
         assert not args.self_cond or args.dit_joint, \
             "--self_cond is implemented for --dit_joint only"
         extra = {"self_cond": True} if args.self_cond else {}
@@ -101,19 +93,16 @@ def build(args, dataset):
             assert not args.map_blind, \
                 "--dit_joint is a map-token model; --map_blind would leave it " \
                 "with nothing but the null map"
-            from mapcond import local_features as LF
+            from mapcond.coords import norm_xy_to_uv_affine
             lo, hi = dataset.normalizer.bounds["observations"]
-            scale, shift = LF.norm_xy_to_uv_affine(lo[:2], hi[:2],
-                                                   dataset.canvas_hw)
+            scale, shift = norm_xy_to_uv_affine(lo[:2], hi[:2],
+                                                dataset.canvas_hw)
             model.set_coord_map(scale, shift, dataset.canvas_hw)
             print(f"[train_multimap] dit_joint coord_map scale={scale.tolist()} "
                   f"shift={shift.tolist()} canvas={tuple(dataset.canvas_hw)}",
                   flush=True)
         model = model.to(args.device)
     elif args.global_film:
-        assert args.local_channels == 0, \
-            "--global_film is a global-only tier for now; incompatible " \
-            "with --local_channels (use --local_film for the local tier)"
         assert not args.map_blind, \
             "--global_film is incompatible with --map_blind (there is no " \
             "other map pathway left to be blind about)"
@@ -127,32 +116,6 @@ def build(args, dataset):
             pool_size=args.pool_size,
             cfg_dropout=args.cfg_dropout,
         ).to(args.device)
-    elif args.local_channels > 0:
-        from mapcond.models import LocalMapConditionalTemporalUnet
-        from mapcond import local_features as LF
-        if args.local_film:
-            from mapcond.film_models import FiLMLocalMapConditionalTemporalUnet
-            model_cls = FiLMLocalMapConditionalTemporalUnet
-        else:
-            model_cls = LocalMapConditionalTemporalUnet
-        model = model_cls(
-            horizon=args.horizon,
-            transition_dim=dataset.transition_dim,
-            cond_dim=dataset.observation_dim,
-            dim=args.dim,
-            dim_mults=tuple(args.dim_mults),
-            pool_size=args.pool_size,
-            cfg_dropout=args.cfg_dropout,
-            local_channels=args.local_channels,
-        )
-        lo, hi = dataset.normalizer.bounds["observations"]
-        scale, shift = LF.norm_xy_to_uv_affine(lo[:2], hi[:2],
-                                               dataset.canvas_hw)
-        model.set_coord_map(scale, shift)
-        print(f"[train_multimap] local_channels={args.local_channels} "
-              f"coord_map scale={scale.tolist()} shift={shift.tolist()}",
-              flush=True)
-        model = model.to(args.device)
     else:
         model = MapConditionalTemporalUnet(
             horizon=args.horizon,
@@ -182,10 +145,11 @@ def build(args, dataset):
     if args.collision_weight > 0 or args.corner_weight > 0:
         assert not args.map_blind, \
             "--collision_weight/--corner_weight need the maze (map_blind passes maze=None)"
-        from mapcond import local_features as LF
+        from mapcond.coords import norm_xy_to_uv_affine
+        from mapcond import maze_grids as MG
         lo, hi = dataset.normalizer.bounds["observations"]
-        scale, shift = LF.norm_xy_to_uv_affine(lo[:2], hi[:2], dataset.canvas_hw)
-        radius = args.corner_radius_frac * LF.MG.MAZE_UNIT
+        scale, shift = norm_xy_to_uv_affine(lo[:2], hi[:2], dataset.canvas_hw)
+        radius = args.corner_radius_frac * MG.MAZE_UNIT
         diffusion.set_collision_penalty(args.collision_weight, scale, shift,
                                         corner_weight=args.corner_weight,
                                         corner_radius=radius,
@@ -237,7 +201,6 @@ def build_val_loader(args, dataset):
         canvas_hw=dataset.canvas_hw,
         pad_anchor=dataset.pad_anchor,
         max_episodes_per_map=args.max_episodes_per_map,
-        local_dist=(args.local_channels >= 2),
     )
     n = min(len(val_ds), args.val_batches * args.batch_size)
     idx = np.random.RandomState(args.val_seed).choice(len(val_ds), n, replace=False)
@@ -355,8 +318,6 @@ def save_ckpt(path, step, model, ema_model, dataset, args):
             "dim_mults": list(args.dim_mults),
             "pool_size": args.pool_size,
             "cfg_dropout": args.cfg_dropout,
-            "local_channels": args.local_channels,
-            "local_film": bool(args.local_film),
             "global_film": bool(args.global_film),
             "map_blind": bool(args.map_blind),
             "backbone": args.backbone,
@@ -396,7 +357,6 @@ def train(args):
             canvas_hw=None,                  # giant defines 12x16
             pad_anchor="corner",
             max_episodes_per_map=args.max_episodes_per_map,
-            local_dist=(args.local_channels >= 2),
         )
     else:
         dataset = MultiMazeGoalDataset(
@@ -405,7 +365,6 @@ def train(args):
             canvas_hw=None,                  # giant defines 12x16
             pad_anchor="corner",
             max_episodes_per_map=args.max_episodes_per_map,
-            local_dist=(args.local_channels >= 2),
         )
     preview = dataset.map_ids[:8]
     suffix = "" if len(dataset.map_ids) <= len(preview) else " ..."
@@ -427,21 +386,6 @@ def train(args):
 
     # -------- model + ema + optim --------
     model, diffusion = build(args, dataset)
-    if args.init_from:
-        # Warm start: weights only. The optimizer, EMA schedule and step
-        # counter all start fresh, so this is "continue from these weights
-        # under a new objective", not a crash resume -- which is exactly what
-        # an ablation like --collision_weight wants, since it keeps the
-        # backbone fixed and changes one term.
-        _ck = torch.load(args.init_from, map_location=args.device, weights_only=False)
-        _state = _ck["ema"] if ("ema" in _ck and args.init_from_ema) else _ck["model"]
-        missing, unexpected = diffusion.load_state_dict(_state, strict=False)
-        assert not unexpected, f"unexpected keys in {args.init_from}: {unexpected}"
-        if missing:
-            print(f"[train_multimap] warm start: {len(missing)} missing keys "
-                  f"left at init, e.g. {missing[:4]}", flush=True)
-        print(f"[train_multimap] warm-started from {args.init_from} "
-              f"(step {_ck.get('step')}, ema={args.init_from_ema})", flush=True)
     ema = EMA(args.ema_decay)
     ema_model = copy.deepcopy(diffusion)
     ema_model.load_state_dict(diffusion.state_dict())
@@ -581,9 +525,8 @@ def train(args):
 def _film_norm(diffusion):
     """Total weight norm of all zero-initialized conditioning-gate
     projections, or None for backbones that have none. Same diagnostic across
-    three different mechanisms, all zero-init at construction so gamma=beta=0
+    two different mechanisms, both zero-init at construction so gamma=beta=0
     (or shift=scale=gate=0) regardless of what feeds them:
-      * local FiLM:  mapcond.film_models.FiLMBlockWrap.film_out
       * global FiLM: mapcond.global_film_models.GlobalFiLMBlockWrap.film_out
       * DiT adaLN-Zero: mapcond.dit1d.DiTBlock1d / FinalLayer1d's
         adaLN_modulation[-1] -- architecturally the same trick (Peebles & Xie
@@ -600,11 +543,6 @@ def _film_norm(diffusion):
     # U-Net wraps store it directly (m.film_out) while the DiT blocks store it
     # inside a Sequential (m.adaLN_modulation[-1]).
     wrap_classes = []
-    try:
-        from mapcond.film_models import FiLMBlockWrap
-        wrap_classes.append((FiLMBlockWrap, lambda m: m.film_out))
-    except Exception:
-        pass
     try:
         from mapcond.global_film_models import GlobalFiLMBlockWrap
         wrap_classes.append((GlobalFiLMBlockWrap, lambda m: m.film_out))
@@ -680,15 +618,6 @@ def get_args(argv=None):
     p.add_argument("--no_tensorboard", action="store_true",
                    help="Disable TensorBoard logging (enabled by default when "
                         "torch.utils.tensorboard is importable).")
-    p.add_argument("--local_film", action="store_true",
-                   help="With --local_channels > 0: additionally inject the "
-                        "per-timestep local features into EVERY residual "
-                        "block via zero-initialized FiLM (multiplicative "
-                        "gating), instead of input-concat only.")
-    p.add_argument("--local_channels", type=int, default=0,
-                   help="0 = global embedding only (current default); 2 = "
-                        "also sample occupancy + BFS-distance channels at "
-                        "each trajectory timestep (feature-grid conditioning).")
     p.add_argument("--global_film", action="store_true",
                    help="Inject the GLOBAL map embedding into every residual "
                         "block via zero-initialized FiLM (mapcond.global_"
@@ -696,17 +625,16 @@ def get_args(argv=None):
                         "MapConditionalTemporalUnet's addition into the time "
                         "embedding. A clean single-variable alternative to "
                         "the default global tier -- incompatible with "
-                        "--local_channels > 0 and --map_blind.")
+                        "--map_blind.")
     p.add_argument("--backbone", type=str, default="unet", choices=["unet", "dit"],
                    help="Denoiser backbone. 'unet' (default) is the existing "
                         "Conv1d TemporalUnet family -- --global_film/"
-                        "--local_channels/--local_film/--map_blind all apply "
-                        "as before, nothing here changes that path. 'dit' is "
+                        "--map_blind apply as before, nothing here changes "
+                        "that path. 'dit' is "
                         "mapcond.dit_models.MapConditionalDiT1D: patchify "
                         "tokenization + sinusoidal position embedding + "
                         "adaLN-Zero conditioning (the Global-FiLM-equivalent "
-                        "tier only, for now -- incompatible with "
-                        "--global_film/--local_channels/--local_film).")
+                        "tier only -- incompatible with --global_film).")
     p.add_argument("--dit_hidden", type=int, default=256,
                    help="DiT token width.")
     p.add_argument("--dit_heads", type=int, default=8,
@@ -742,14 +670,6 @@ def get_args(argv=None):
                         "U{0..sc_max_lag}, matching the noisier previous step "
                         "it comes from at sampling time (16-step DFS sampler: "
                         "~16 timesteps apart).")
-    p.add_argument("--init_from", type=str, default="",
-                   help="Warm start from a train_multimap checkpoint (weights "
-                        "only; fresh optimizer, EMA and step counter). Model "
-                        "config must match -- this loads weights, it does not "
-                        "rebuild the architecture from the checkpoint.")
-    p.add_argument("--init_from_ema", action="store_true", default=True,
-                   help="Warm start from the EMA weights (default) rather than "
-                        "the raw model weights.")
     p.add_argument("--collision_weight", type=float, default=0.0,
                    help="Weight of the differentiable wall-collision penalty on "
                         "the predicted x0 (mapcond.collision). 0 (default) is "

@@ -3,16 +3,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# NOT a clean single-variable comparison: this checkpoint has no local
-# per-position features (local_channels=0), while the existing
-# feature/film arms it gets compared against both have local_channels=2.
-# The difference below isolates "global embedding: FiLM vs addition" only
-# if you also control for "local features present/absent" when you read
-# the results. See mapcond/global_film_models.py for the mechanism.
-#
-# TODO: swap state_300000.pt -> state_500000.pt once training gets there,
-# to match the step used for the feature/film arms (run_origin_best_config.sh,
-# run_adfs.sh, run_sdfs.sh all evaluate at 500k, not their final checkpoint).
+# Global-FiLM U-Net (mapcond/global_film_models.py), 60-map DFS rollout.
+# This is the GF row of the results table (84.5%, run_tag
+# globalfilm-v1-confirmseed2; the "seed2" label is not a real seed, args.json
+# records seed 42 like the earlier globalfilm-v1 run). Its clean single-
+# variable partner is mapcond-H600-CFG-mazeseed2 (same maps, CFG, additive
+# global embedding instead of FiLM).
 
 method="dfs"
 run_tag="globalfilm-v1-confirmseed2"

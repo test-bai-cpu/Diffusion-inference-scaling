@@ -12,15 +12,18 @@ cd "$(dirname "$0")"
 # state_1000000.pt: clean% = 0.0% at every guidance setting, best of 64 plans
 # still 4-8x above the DFS acceptance threshold.
 #
-# Warm-started from the finished DiT run, so this is a single-variable change:
-# same architecture, same data, same weights at step 0, one added loss term.
-# ~200k steps at ~30 it/s is under 2h on an A100, versus 9h from scratch.
+# NOTE 2026-12-07: the checkpoints this script produced were deleted (line
+# dropped, see the status note at the top of MAPCOND_EXP.md); paths below are
+# examples only.
+#
+# Always trained from random init (no warm start), so the result compares
+# directly with the 1M-step baseline DiT run.
 #
 # Success criterion is NOT training loss -- the added term makes the totals
 # incomparable to the baseline run. Judge it with:
 #   python plan_quality.py --guidance 0 1 2 \
 #     --ckpt logs/mapcond-mazev1-seed2-dit/variants_train_giant/state_1000000.pt \
-#            logs/mapcond-dit-collision-scratch-w1.0-c20.0-n1.0/variants_train_giant/state_1000000.pt
+#            logs/mapcond-dit-collision-w1.0-c20.0-n1.0/variants_train_giant/state_1000000.pt
 # and look at clean% and `best` at EVERY guidance value -- the previous run was
 # far better than baseline at w=0 and 23x worse at w=2 (MAPCOND_EXP.md section
 # 8). The `cfgdiv` column measures map-dependence, NOT CFG health: this run
@@ -32,12 +35,7 @@ cd "$(dirname "$0")"
 # sample illegal plans on an OOD variant. A drop in the training `coll` column
 # is therefore necessary but not sufficient -- only plan_quality.py settles it.
 
-# usage: run_train_dit_collision.sh [mode] [wall_w] [corner_w] [neg_w] [steps]
-#   mode      scratch (default) trains from random init, so the result is
-#             directly comparable to the 1M-step baseline DiT run. warm starts
-#             from that checkpoint instead: ~5x cheaper and a cleaner
-#             single-variable attribution, but it inherits whatever basin the
-#             baseline settled into.
+# usage: run_train_dit_collision.sh [wall_w] [corner_w] [neg_w] [steps]
 #   corner_w  20x wall_w. At 3x the first run eliminated wall penetration
 #             (69 -> 0.24) but corner cutting got 4x worse (13 -> 53): with
 #             walls blocked, slipping through diagonal pinches is the escape
@@ -46,17 +44,10 @@ cd "$(dirname "$0")"
 #   neg_w     > 0 turns on the map-perturbation negatives (section 5), the part
 #             that supplies gradient at low noise. Costs ~3x per step: the
 #             previous run measured 10.6 it/s on an A100, ~26h for 1M steps.
-mode="${1:-scratch}"
-wall_w="${2:-1.0}"
-corner_w="${3:-20.0}"
-neg_w="${4:-1.0}"
-
-case "$mode" in
-  scratch) init_args=(); steps="${5:-1000000}" ;;
-  warm)    init_args=(--init_from logs/mapcond-mazev1-seed2-dit/variants_train_giant/state_1000000.pt)
-           steps="${5:-200000}" ;;
-  *) echo "mode must be 'scratch' or 'warm', got '$mode'" >&2; exit 1 ;;
-esac
+wall_w="${1:-1.0}"
+corner_w="${2:-20.0}"
+neg_w="${3:-1.0}"
+steps="${4:-1000000}"
 
 # ogbench sits BESIDE the repo on the dev box and INSIDE it on the cluster, so
 # resolve it rather than hardcoding one of the two. A wrong --variant_dir fails
@@ -69,7 +60,7 @@ if [ -z "${variant_root:-}" ]; then
   exit 1
 fi
 variant_dir="$variant_root/newdata_mazev1_seed2"
-echo "[run] mode=$mode steps=$steps wall=$wall_w corner=$corner_w neg=$neg_w"
+echo "[run] steps=$steps wall=$wall_w corner=$corner_w neg=$neg_w"
 echo "[run] variant_dir=$variant_dir"
 
 python -m mapcond.train_multimap \
@@ -79,9 +70,8 @@ python -m mapcond.train_multimap \
   --pool_size 4 --cfg_dropout 0.1 \
   --collision_weight "${wall_w}" --corner_weight "${corner_w}" \
   --negative_weight "${neg_w}" \
-  "${init_args[@]}" \
   --n_train_steps "${steps}" --save_freq 25000 \
-  --savepath "logs/mapcond-dit-collision-${mode}-w${wall_w}-c${corner_w}-n${neg_w}/variants_train_giant" \
+  --savepath "logs/mapcond-dit-collision-w${wall_w}-c${corner_w}-n${neg_w}/variants_train_giant" \
   --device cuda \
   --variant_dir "${variant_dir}" \
   --variant_json_dir ../maze_update/maze_variants_seed2

@@ -24,10 +24,9 @@ comparison of alternatives):
     position embedding would silently break that. Sinusoidal keeps the same
     property for this backbone.
   * conditioning: adaLN-Zero (Peebles & Xie), matching this repo's existing
-    zero-init/gated conditioning conventions (mapcond.models' zero_init_map,
-    mapcond.global_film_models' film_out, mapcond.film_models' film_out are
-    all zero-initialized so the conditioning pathway starts as a no-op and is
-    learned in from zero).
+    zero-init/gated conditioning conventions (mapcond.models' zero_init_map
+    and mapcond.global_film_models' film_out are zero-initialized so the
+    conditioning pathway starts as a no-op and is learned in from zero).
 
 This module is deliberately map-agnostic (mirrors diffuser.models.temporal.
 TemporalUnet): map conditioning is added in mapcond/dit_models.py the same way

@@ -6,14 +6,11 @@ not of mapcond.models.MapConditionalTemporalUnet's plain-addition scheme: adaLN-
 Zero IS "global FiLM applied at every block" -- zero-init gates mean a freshly
 bound maze has exactly zero effect until the conditioning pathway is trained in,
 the same property GlobalFiLMBlockWrap gets from zero-initializing film_out. See
-the Stage 2 writeup in conversation history for the full comparison across all
-three existing U-Net conditioning tiers (plain addition / global FiLM / local
-grid_sample) and why global FiLM is the one that maps onto DiT for free.
-
-Only the global tier is implemented here. The Local tier (per-waypoint
-grid_sample + concat/FiLM, mapcond.models.LocalMapConditionalTemporalUnet and
-mapcond.film_models.FiLMLocalMapConditionalTemporalUnet) is a deliberate
-follow-up, not implied by this file.
+the Stage 2 writeup in conversation history for the comparison across the
+U-Net conditioning tiers (plain addition / global FiLM) and why global FiLM is
+the one that maps onto DiT for free. (A third, per-waypoint "local feature"
+tier fed BFS distance-to-goal as an input channel; it was removed 2026-12-07.
+Per-cell map reading lives in mapcond.dit_joint_models instead.)
 
 Same external contract as MapConditionalTemporalUnet / GlobalFiLMTemporalUnet
 (see mapcond/models.py, mapcond/global_film_models.py) so mapcond/inference.py

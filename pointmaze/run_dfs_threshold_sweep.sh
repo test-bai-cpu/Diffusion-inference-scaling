@@ -3,8 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # Three-stage sweep of the new DFS acceptance flags (dfs_threshold_base/shape,
-# dfs_trans_threshold) on two held-out giant maze variants, fixed at
-# task=1, num_samples=20 for speed.
+# dfs_trans_threshold) on two giant maze variants, fixed at task=1,
+# num_samples=20 for speed.
+#
+# NOTE (2026-12-07): variant_indices 7 and 9 of maze_update/maze_variants are
+# TEST maps (t1L3V2, t1L4V1), not held-out ones. The selected config (base 3,
+# noise_scaled, trans 40) is used by every final 60-map run (GF, DiT, sc2).
+# The 2026-07-22/23 sweep used the FiLM checkpoint below, which has since been
+# deleted; its stage1-3 eval dirs and logs are kept as the record. A re-run
+# needs another checkpoint and, ideally, non-test maps.
 #
 # Usage:
 #   ./run_dfs_threshold_sweep.sh 1        # stage 1: sweep dfs_threshold_base in {6,3,2}, shape=current

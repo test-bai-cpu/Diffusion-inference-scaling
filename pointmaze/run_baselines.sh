@@ -3,8 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# Mirrors the scope of run_origin_best_config.sh (the confirmed main-method
-# config for this comparison): OOD giant-newvar variants, levels 3-4 only
+# Mirrors the scope of the old run_origin_best_config.sh (removed 2026-12-07): OOD giant-newvar variants, levels 3-4 only
 # (maze_variant_idx 6-11), tasks 1-5, num_samples=40. Runs both non-diffusion
 # baselines (bfs-greedy, bfs-cspace) so their rows land in the same
 # results_detailed_<run_tag>.csv the main method already populates.
